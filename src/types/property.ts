@@ -1,18 +1,15 @@
 export type UserRole = 'admin' | 'client';
 
-export interface User {
+export interface AdminUser {
   id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  avatarUrl?: string;
-  city?: string;
-  phone?: string;
-  rentalsCount?: number;
-  preferredRegion?: string;
+  username: string;
 }
 
-export type AIImageMode = 'enhance' | 'furnish' | 'declutter';
+// Sessão de administrador: o token é validado pelo banco em toda operação.
+export interface AdminSession {
+  token: string;
+  admin: AdminUser;
+}
 
 export interface Property {
   id: string;
@@ -34,9 +31,6 @@ export interface Property {
   isFavorite: boolean;
   status: 'Disponível' | 'Vendido' | 'Reservado';
   imageUrl: string;
-  originalImageUrl?: string;
-  aiEnhancedMode?: AIImageMode;
-  aiEnhancedLabel?: string;
 }
 
 export interface SearchFilter {

@@ -1,60 +1,40 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Property, SearchFilter, User } from '../types/property';
+import { Property, SearchFilter, AdminSession } from '../types/property';
 
-const SESSION_USER_KEY = '@csi:session_user';
-const PROFILE_EXTRAS_PREFIX = '@csi:profile_extras:';
+// v2: a sessão passou a ter um token validado pelo banco. Sessões antigas
+// (sem token) são ignoradas.
+const ADMIN_SESSION_KEY = '@csi:admin_session_v2';
+const LEGACY_ADMIN_SESSION_KEY = '@csi:admin_session';
 const FAVORITE_IDS_KEY = '@csi:favorite_ids';
 const ACTIVE_FILTER_KEY = '@csi:active_filter';
 const CACHED_PROPERTIES_KEY = '@csi:cached_properties';
 
-export async function saveSessionUser(user: User): Promise<void> {
+export async function saveAdminSession(session: AdminSession): Promise<void> {
   try {
-    await AsyncStorage.setItem(SESSION_USER_KEY, JSON.stringify(user));
+    await AsyncStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
   } catch {
     return;
   }
 }
 
-export async function loadSessionUser(): Promise<User | null> {
+export async function loadAdminSession(): Promise<AdminSession | null> {
   try {
-    const raw = await AsyncStorage.getItem(SESSION_USER_KEY);
+    AsyncStorage.removeItem(LEGACY_ADMIN_SESSION_KEY).catch(() => {});
+    const raw = await AsyncStorage.getItem(ADMIN_SESSION_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as User;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || !parsed?.admin?.id || !parsed?.admin?.username) return null;
+    return parsed as AdminSession;
   } catch {
     return null;
   }
 }
 
-export async function clearSessionUser(): Promise<void> {
+export async function clearAdminSession(): Promise<void> {
   try {
-    await AsyncStorage.removeItem(SESSION_USER_KEY);
+    await AsyncStorage.removeItem(ADMIN_SESSION_KEY);
   } catch {
     return;
-  }
-}
-
-export async function saveProfileExtrasAsync(
-  email: string,
-  extras: Partial<User>
-): Promise<void> {
-  try {
-    const key = `${PROFILE_EXTRAS_PREFIX}${email.trim().toLowerCase()}`;
-    await AsyncStorage.setItem(key, JSON.stringify(extras));
-  } catch {
-    return;
-  }
-}
-
-export async function loadProfileExtrasAsync(
-  email: string
-): Promise<Partial<User>> {
-  try {
-    const key = `${PROFILE_EXTRAS_PREFIX}${email.trim().toLowerCase()}`;
-    const raw = await AsyncStorage.getItem(key);
-    if (!raw) return {};
-    return JSON.parse(raw) as Partial<User>;
-  } catch {
-    return {};
   }
 }
 
@@ -95,13 +75,16 @@ export async function loadActiveFilterAsync(): Promise<SearchFilter> {
   }
 }
 
+// O cache local nunca guarda dados de administrador, mesmo se receber.
 export async function saveCachedPropertiesAsync(
   properties: Property[]
 ): Promise<void> {
   try {
     await AsyncStorage.setItem(
       CACHED_PROPERTIES_KEY,
-      JSON.stringify(properties)
+      JSON.stringify(
+        properties.map((p) => ({ ...p, notes: [], ownerContact: undefined, isFavorite: false }))
+      )
     );
   } catch {
     return;
@@ -113,7 +96,8 @@ export async function loadCachedPropertiesAsync(): Promise<Property[]> {
     const raw = await AsyncStorage.getItem(CACHED_PROPERTIES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Property[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Property[]).map((p) => ({ ...p, notes: [], ownerContact: undefined }));
   } catch {
     return [];
   }

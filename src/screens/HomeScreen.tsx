@@ -8,7 +8,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Property, SearchFilter, User } from '../types/property';
+import { Property, SearchFilter } from '../types/property';
 import { PropertyCard } from '../components/PropertyCard';
 import { Header } from '../components/Header';
 import { SearchBar } from '../components/ui';
@@ -25,8 +25,6 @@ interface HomeScreenProps {
   onOpenAdvancedSearch: () => void;
   hasActiveAdvancedFilter: boolean;
   onClearFilter: () => void;
-  currentUser: User;
-  onLogout: () => void;
 }
 
 interface QuickChip {
@@ -80,12 +78,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenAdvancedSearch,
   hasActiveAdvancedFilter,
   onClearFilter,
-  currentUser,
-  onLogout,
 }) => {
   return (
     <View style={styles.container}>
-      <Header currentUser={currentUser} onLogout={onLogout} />
+      <Header />
 
       <View style={styles.searchSection}>
         <SearchBar

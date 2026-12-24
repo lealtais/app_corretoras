@@ -8,9 +8,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../constants/theme';
 
-export type TabType = 'home' | 'map' | 'favorites' | 'profile';
+export type TabType = 'home' | 'favorites' | 'admin';
 
-const TAB_ORDER: TabType[] = ['home', 'map', 'favorites', 'profile'];
+const TAB_ORDER: TabType[] = ['home', 'favorites', 'admin'];
 
 interface BottomNavProps {
   currentTab: TabType;
@@ -783,7 +783,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   }, [isAdmin]);
 
   if (Platform.OS === 'web') {
-    const colCount = isAdmin ? 5 : 4;
+    const colCount = isAdmin ? 4 : 3;
     return (
       <header ref={navWrapRef as any} className="ios26-nav" data-radius="999">
         <div
@@ -806,17 +806,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
           <button
             type="button"
-            data-action="map"
-            aria-label="Mapa"
-            className={`ios-item ${currentTab === 'map' ? 'active' : ''}`}
-          >
-            <svg className="ios-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
             data-action="favorites"
             aria-label="Favoritos"
             className={`ios-item ${
@@ -830,12 +819,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
           <button
             type="button"
-            data-action="profile"
-            aria-label="Perfil"
-            className={`ios-item ${currentTab === 'profile' ? 'active' : ''}`}
+            data-action="admin"
+            aria-label="Administrador"
+            className={`ios-item ${currentTab === 'admin' ? 'active' : ''}`}
           >
             <svg className="ios-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5V22h20v-2.5c0-3.33-6.67-5-10-5z" />
+              <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
             </svg>
           </button>
 
@@ -877,21 +866,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <TouchableOpacity
           style={[
             styles.tabItem,
-            currentTab === 'map' && styles.tabItemActiveBubble,
-          ]}
-          onPress={() => onSelectTab('map')}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name={currentTab === 'map' ? 'map' : 'map-outline'}
-            size={22}
-            color={currentTab === 'map' ? '#3b82f6' : '#3d434e'}
-          />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.tabItem,
             currentTab === 'favorites' && styles.tabItemActiveBubble,
           ]}
           onPress={() => onSelectTab('favorites')}
@@ -909,15 +883,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <TouchableOpacity
           style={[
             styles.tabItem,
-            currentTab === 'profile' && styles.tabItemActiveBubble,
+            currentTab === 'admin' && styles.tabItemActiveBubble,
           ]}
-          onPress={() => onSelectTab('profile')}
+          onPress={() => onSelectTab('admin')}
           activeOpacity={0.8}
         >
           <Ionicons
-            name={currentTab === 'profile' ? 'person' : 'person-outline'}
+            name={currentTab === 'admin' ? 'shield' : 'shield-outline'}
             size={22}
-            color={currentTab === 'profile' ? '#3b82f6' : '#3d434e'}
+            color={currentTab === 'admin' ? '#3b82f6' : '#3d434e'}
           />
         </TouchableOpacity>
 

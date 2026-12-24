@@ -1,16 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../constants/theme';
-import { User } from '../types/property';
 import { AGENCY_CONFIG } from '../constants/agency';
 import { BrandArchitecturalLogo, LucideMapPin } from './LucideIcons';
 
 interface HeaderProps {
   title?: string;
   onPressHome?: () => void;
-  currentUser?: User | null;
-  onLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
