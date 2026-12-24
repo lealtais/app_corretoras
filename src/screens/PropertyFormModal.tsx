@@ -8,12 +8,11 @@ import {
   Alert,
   Image,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
-import { Property, AIImageMode } from '../types/property';
+import { Property } from '../types/property';
 import { Input, Button, Badge, IconButton } from '../components/ui';
 import { theme } from '../constants/theme';
 import { AGENCY_CONFIG } from '../constants/agency';
@@ -27,33 +26,6 @@ interface PropertyFormModalProps {
   onSave: (property: Property) => void;
   onDelete?: (id: string) => void;
 }
-
-const LOCAL_AI_FALLBACKS: Record<
-  AIImageMode,
-  { label: string; description: string; image: string }
-> = {
-  enhance: {
-    label: 'Iluminação HDR & Nitidez Profissional',
-    description:
-      'Exposição, balanço de branco e nitidez ajustados.',
-    image:
-      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1000&q=90',
-  },
-  furnish: {
-    label: 'Mobiliado Virtualmente',
-    description:
-      'Mobília contemporânea e iluminação adicionadas mantendo a estrutura do cômodo.',
-    image:
-      'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=90',
-  },
-  declutter: {
-    label: 'Limpeza de Ambiente',
-    description:
-      'Objetos espalhados e itens pessoais removidos para destacar a amplitude.',
-    image:
-      'https://images.unsplash.com/photo-1600566753376-12c8ab7fb75b?auto=format&fit=crop&w=1000&q=90',
-  },
-};
 
 export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
   visible,
@@ -85,12 +57,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
   const [parkingSpaces, setParkingSpaces] = useState('1');
   const [notes, setNotes] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [originalImageUrl, setOriginalImageUrl] = useState<string | undefined>(undefined);
-  const [aiEnhancedMode, setAiEnhancedMode] = useState<AIImageMode | undefined>(undefined);
-  const [aiEnhancedLabel, setAiEnhancedLabel] = useState<string | undefined>(undefined);
-  const [aiDescription, setAiDescription] = useState<string | undefined>(undefined);
-  const [isProcessingAI, setIsProcessingAI] = useState(false);
-  const [showOriginalCompare, setShowOriginalCompare] = useState(false);
 
   useEffect(() => {
     if (propertyToEdit) {
@@ -112,11 +78,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
       );
       setNotes((propertyToEdit.notes || []).join('\n'));
       setImageUrl(propertyToEdit.imageUrl);
-      setOriginalImageUrl(propertyToEdit.originalImageUrl);
-      setAiEnhancedMode(propertyToEdit.aiEnhancedMode);
-      setAiEnhancedLabel(propertyToEdit.aiEnhancedLabel);
-      setAiDescription(undefined);
-      setShowOriginalCompare(false);
     } else {
       setCode(`CSI-${Math.floor(100 + Math.random() * 900)}`);
       setName('');
@@ -136,11 +97,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
       setImageUrl(
         'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80'
       );
-      setOriginalImageUrl(undefined);
-      setAiEnhancedMode(undefined);
-      setAiEnhancedLabel(undefined);
-      setAiDescription(undefined);
-      setShowOriginalCompare(false);
     }
   }, [propertyToEdit, visible]);
 
@@ -163,41 +119,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
       setImageUrl(result.assets[0].uri);
-      setOriginalImageUrl(undefined);
-      setAiEnhancedMode(undefined);
-      setAiEnhancedLabel(undefined);
-      setAiDescription(undefined);
-    }
-  };
-
-  const handleApplyAI = (mode: AIImageMode) => {
-    const baseImg =
-      originalImageUrl ||
-      imageUrl ||
-      'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80';
-
-    setIsProcessingAI(true);
-    setShowOriginalCompare(false);
-
-    setTimeout(() => {
-      const preset = LOCAL_AI_FALLBACKS[mode];
-      setOriginalImageUrl(baseImg);
-      setImageUrl(preset.image);
-      setAiEnhancedMode(mode);
-      setAiEnhancedLabel(preset.label);
-      setAiDescription(preset.description);
-      setIsProcessingAI(false);
-    }, 650);
-  };
-
-  const handleRestoreOriginal = () => {
-    if (originalImageUrl) {
-      setImageUrl(originalImageUrl);
-      setOriginalImageUrl(undefined);
-      setAiEnhancedMode(undefined);
-      setAiEnhancedLabel(undefined);
-      setAiDescription(undefined);
-      setShowOriginalCompare(false);
     }
   };
 
@@ -282,9 +203,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
       imageUrl:
         imageUrl ||
         'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80',
-      originalImageUrl,
-      aiEnhancedMode,
-      aiEnhancedLabel,
     };
 
     onSave(savedProperty);
@@ -305,8 +223,7 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
     'Vendido',
   ];
 
-  const displayedImage =
-    showOriginalCompare && originalImageUrl ? originalImageUrl : imageUrl;
+  const displayedImage = imageUrl;
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
@@ -340,17 +257,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
                   <Ionicons name="camera" size={14} color="#FFFFFF" />
                   <Text style={styles.changeImageText}>Trocar foto da galeria</Text>
                 </View>
-                {aiEnhancedLabel && !showOriginalCompare && (
-                  <View style={styles.aiActiveOverlayBadge}>
-                    <Ionicons name="sparkles" size={12} color="#FFFFFF" />
-                    <Text style={styles.aiActiveOverlayText}>{aiEnhancedLabel}</Text>
-                  </View>
-                )}
-                {showOriginalCompare && (
-                  <View style={[styles.aiActiveOverlayBadge, { backgroundColor: '#475569' }]}>
-                    <Text style={styles.aiActiveOverlayText}>Visualizando Foto Original (Antes)</Text>
-                  </View>
-                )}
               </View>
             ) : (
               <View style={styles.imagePlaceholder}>
@@ -361,117 +267,6 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({
               </View>
             )}
           </TouchableOpacity>
-
-          <View style={styles.aiStudioCard}>
-            <View style={styles.aiStudioHeader}>
-              <Ionicons name="sparkles" size={18} color="#EA580C" />
-              <Text style={styles.aiStudioTitle}>
-                Melhoria de Imagens
-              </Text>
-            </View>
-            <Text style={styles.aiStudioSubtitle}>
-              Aplique recursos de melhoria visual na foto do imóvel:
-            </Text>
-
-            {isProcessingAI ? (
-              <View style={styles.aiLoadingRow}>
-                <ActivityIndicator size="small" color="#EA580C" />
-                <Text style={styles.aiLoadingText}>
-                  Processando imagem...
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.aiButtonsGrid}>
-                <TouchableOpacity
-                  style={[
-                    styles.aiActionBtn,
-                    aiEnhancedMode === 'enhance' && styles.aiActionBtnActive,
-                  ]}
-                  onPress={() => handleApplyAI('enhance')}
-                >
-                  <Ionicons
-                    name="sunny"
-                    size={16}
-                    color={aiEnhancedMode === 'enhance' ? '#FFFFFF' : '#EA580C'}
-                  />
-                  <Text
-                    style={[
-                      styles.aiActionBtnText,
-                      aiEnhancedMode === 'enhance' && styles.aiActionBtnTextActive,
-                    ]}
-                  >
-                    Melhorar Luz/Nitidez
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.aiActionBtn,
-                    aiEnhancedMode === 'furnish' && styles.aiActionBtnActive,
-                  ]}
-                  onPress={() => handleApplyAI('furnish')}
-                >
-                  <Ionicons
-                    name="bed"
-                    size={16}
-                    color={aiEnhancedMode === 'furnish' ? '#FFFFFF' : '#EA580C'}
-                  />
-                  <Text
-                    style={[
-                      styles.aiActionBtnText,
-                      aiEnhancedMode === 'furnish' && styles.aiActionBtnTextActive,
-                    ]}
-                  >
-                    Mobiliar
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.aiActionBtn,
-                    aiEnhancedMode === 'declutter' && styles.aiActionBtnActive,
-                  ]}
-                  onPress={() => handleApplyAI('declutter')}
-                >
-                  <Ionicons
-                    name="sparkles-outline"
-                    size={16}
-                    color={aiEnhancedMode === 'declutter' ? '#FFFFFF' : '#EA580C'}
-                  />
-                  <Text
-                    style={[
-                      styles.aiActionBtnText,
-                      aiEnhancedMode === 'declutter' && styles.aiActionBtnTextActive,
-                    ]}
-                  >
-                    Tirar Bagunça
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {aiDescription && (
-              <Text style={styles.aiResultDescription}>{aiDescription}</Text>
-            )}
-
-            {originalImageUrl && (
-              <View style={styles.aiCompareRow}>
-                <TouchableOpacity
-                  style={styles.compareBtn}
-                  onPress={() => setShowOriginalCompare(!showOriginalCompare)}
-                >
-                  <Ionicons name="eye-outline" size={14} color="#7C3AED" />
-                  <Text style={styles.compareBtnText}>
-                    {showOriginalCompare ? 'Ver Foto Editada (Depois)' : 'Comparar com Original (Antes)'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.restoreBtn} onPress={handleRestoreOriginal}>
-                  <Text style={styles.restoreBtnText}>Desfazer</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
 
           <View style={styles.fixedAgencyField}>
             <View style={styles.fixedAgencyHeader}>
@@ -768,23 +563,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  aiActiveOverlayBadge: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(124, 58, 237, 0.92)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-  },
-  aiActiveOverlayText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   imagePlaceholder: {
     paddingVertical: 28,
     alignItems: 'center',
@@ -803,103 +581,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: theme.colors.textMain,
-  },
-  aiStudioCard: {
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 18,
-  },
-  aiStudioHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  aiStudioTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#9A3412',
-  },
-  aiStudioSubtitle: {
-    fontSize: 12,
-    color: '#C2410C',
-    marginTop: 4,
-    marginBottom: 10,
-  },
-  aiButtonsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  aiActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  aiActionBtnActive: {
-    backgroundColor: '#EA580C',
-    borderColor: '#EA580C',
-  },
-  aiActionBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#EA580C',
-  },
-  aiActionBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  aiLoadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-  },
-  aiLoadingText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#EA580C',
-  },
-  aiResultDescription: {
-    fontSize: 11,
-    color: '#9A3412',
-    marginTop: 8,
-    fontStyle: 'italic',
-  },
-  aiCompareRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#FED7AA',
-  },
-  compareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  compareBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#EA580C',
-  },
-  restoreBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  restoreBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#DC2626',
   },
   fixedAgencyField: {
     paddingVertical: 10,

@@ -1,34 +1,24 @@
-import { Linking, Platform } from 'react-native';
-import { Property, User, UserRole, AIImageMode } from '../types/property';
+import { Property, AdminUser, AdminSession } from '../types/property';
 import { AGENCY_CONFIG } from '../constants/agency';
-import {
-  loadProfileExtrasAsync,
-  saveProfileExtrasAsync,
-  saveSessionUser,
-} from './storage';
 
-const DEFAULT_SUPABASE_URL = 'https://zxmyixllnfxqhiqnxemu.supabase.co';
-const DEFAULT_SUPABASE_KEY = 'sb_publishable_j9Up_WaymPsu3IVmKohEuw_bBbFh3NJ';
+// A chave "publishable" é pública por natureza (vai dentro do app). A segurança
+// está no banco: veja supabase_schema.sql. Nunca coloque aqui a chave
+// "secret"/"service_role" nem a senha do banco.
+// Os valores vêm do arquivo .env (veja .env.example).
+const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim().replace(/\/$/, '');
+const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
 
-const SUPABASE_URL = (
-  process.env.EXPO_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
-)
-  .trim()
-  .replace(/\/$/, '');
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  console.error(
+    'Supabase não configurado: defina EXPO_PUBLIC_SUPABASE_URL e ' +
+      'EXPO_PUBLIC_SUPABASE_ANON_KEY no arquivo .env e reinicie com "npx expo start -c".'
+  );
+}
 
-const SUPABASE_ANON_KEY = (
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_KEY
-).trim();
-
-export const isSupabaseConfigured = (): boolean => {
-  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_URL.startsWith('http'));
-};
-
-function getSupabaseHeaders(extra: Record<string, string> = {}): Record<string, string> {
+function getSupabaseHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     apikey: SUPABASE_ANON_KEY,
     'Content-Type': 'application/json',
-    ...extra,
   };
   if (SUPABASE_ANON_KEY.startsWith('eyJ')) {
     headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
@@ -36,7 +26,49 @@ function getSupabaseHeaders(extra: Record<string, string> = {}): Record<string, 
   return headers;
 }
 
-interface SupabasePropertyRow {
+/** O token de administrador expirou ou foi revogado: é preciso entrar de novo. */
+export class SessionExpiredError extends Error {
+  constructor(message = 'Sessão expirada. Entre novamente.') {
+    super(message);
+    this.name = 'SessionExpiredError';
+  }
+}
+
+async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: getSupabaseHeaders(),
+      body: JSON.stringify(args),
+    });
+  } catch {
+    throw new Error('Sem conexão com o servidor.');
+  }
+
+  if (!res.ok) {
+    let body: { code?: string; message?: string } = {};
+    try {
+      body = await res.json();
+    } catch {
+      // resposta sem JSON
+    }
+    if (body.code === '28000') throw new SessionExpiredError(body.message);
+    throw new Error(body.message || 'Erro ao comunicar com o servidor.');
+  }
+
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+// ---------------------------------------------------------------------------
+// Imóveis
+// ---------------------------------------------------------------------------
+
+const PUBLIC_COLUMNS =
+  'id,code,name,type,location,agency_address,beach_distance,area,price,condominium,iptu,bedrooms,bathrooms,parking_spaces,status,image_url';
+
+interface PropertyRow {
   id: string;
   code: string;
   name: string;
@@ -46,23 +78,19 @@ interface SupabasePropertyRow {
   beach_distance: number;
   area: number;
   price: number;
-  condominium?: number;
-  iptu?: number;
+  condominium?: number | null;
+  iptu?: number | null;
   bedrooms: number;
   bathrooms: number;
-  parking_spaces?: number;
-  notes?: string[];
-  owner_contact?: string;
-  is_favorite: boolean;
+  parking_spaces?: number | null;
   status: Property['status'];
   image_url: string;
-  original_image_url?: string;
-  ai_enhanced_mode?: AIImageMode;
-  ai_enhanced_label?: string;
+  // Só presentes na resposta de admin_list_properties.
+  notes?: string[] | null;
+  owner_contact?: string | null;
 }
 
-function mapRowToProperty(row: SupabasePropertyRow, role: UserRole): Property {
-  const isAdmin = role === 'admin';
+function mapRowToProperty(row: PropertyRow): Property {
   return {
     id: String(row.id),
     code: row.code || 'CSI-100',
@@ -78,19 +106,33 @@ function mapRowToProperty(row: SupabasePropertyRow, role: UserRole): Property {
     bedrooms: Number(row.bedrooms || 0),
     bathrooms: Number(row.bathrooms || 0),
     parkingSpaces: Number(row.parking_spaces || 0),
-    notes: isAdmin && Array.isArray(row.notes) ? row.notes : [],
-    ownerContact: isAdmin ? row.owner_contact : undefined,
-    isFavorite: Boolean(row.is_favorite),
+    notes: Array.isArray(row.notes) ? row.notes : [],
+    ownerContact: row.owner_contact || undefined,
+    isFavorite: false,
     status: row.status || 'Disponível',
     imageUrl: row.image_url,
-    originalImageUrl: row.original_image_url || undefined,
-    aiEnhancedMode: row.ai_enhanced_mode || undefined,
-    aiEnhancedLabel: row.ai_enhanced_label || undefined,
   };
 }
 
-function mapPropertyToRow(prop: Property): SupabasePropertyRow {
-  return {
+/** Catálogo público: o banco só entrega as colunas que o cliente pode ver. */
+export async function fetchPublicProperties(): Promise<Property[]> {
+  const url = `${SUPABASE_URL}/rest/v1/properties?select=${PUBLIC_COLUMNS}&order=created_at.desc`;
+  const res = await fetch(url, { headers: getSupabaseHeaders() });
+  if (!res.ok) {
+    throw new Error('Erro ao buscar imóveis.');
+  }
+  const rows: PropertyRow[] = await res.json();
+  return rows.map(mapRowToProperty);
+}
+
+/** Catálogo completo (com observações e contato do proprietário). */
+export async function adminFetchProperties(token: string): Promise<Property[]> {
+  const rows = await rpc<PropertyRow[]>('admin_list_properties', { p_token: token });
+  return (rows || []).map(mapRowToProperty);
+}
+
+export async function adminSaveProperty(token: string, prop: Property): Promise<void> {
+  const payload: Record<string, unknown> = {
     id: prop.id,
     code: prop.code || 'CSI-100',
     name: prop.name,
@@ -105,224 +147,78 @@ function mapPropertyToRow(prop: Property): SupabasePropertyRow {
     bedrooms: prop.bedrooms || 0,
     bathrooms: prop.bathrooms || 0,
     parking_spaces: prop.parkingSpaces || 0,
-    notes: prop.notes || [],
-    owner_contact: prop.ownerContact || '',
-    is_favorite: Boolean(prop.isFavorite),
     status: prop.status || 'Disponível',
     image_url: prop.imageUrl,
-    original_image_url: prop.originalImageUrl || undefined,
-    ai_enhanced_mode: prop.aiEnhancedMode || undefined,
-    ai_enhanced_label: prop.aiEnhancedLabel || undefined,
+    notes: prop.notes || [],
   };
+  // Só envia o contato se ele existir, para não apagar o que já está salvo.
+  if (prop.ownerContact !== undefined) payload.owner_contact = prop.ownerContact;
+
+  await rpc<void>('admin_save_property', { p_token: token, p_property: payload });
 }
 
-export async function supabaseLogin(email: string, password: string): Promise<User> {
-  const url = `${SUPABASE_URL}/rest/v1/app_users?email=eq.${encodeURIComponent(
-    email.toLowerCase()
-  )}&password=eq.${encodeURIComponent(password)}&select=id,name,email,role`;
-
-  const res = await fetch(url, { headers: getSupabaseHeaders() });
-  if (!res.ok) {
-    throw new Error('Erro ao consultar banco de dados.');
-  }
-  const rows = await res.json();
-  if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error('E-mail ou senha incorretos.');
-  }
-  const u = rows[0];
-  const extras = await loadProfileExtrasAsync(u.email);
-  const user: User = {
-    id: String(u.id),
-    name: u.name,
-    email: u.email,
-    role: u.role === 'admin' ? 'admin' : 'client',
-    avatarUrl: extras.avatarUrl,
-    city: extras.city,
-    phone: extras.phone,
-    rentalsCount: typeof extras.rentalsCount === 'number' ? extras.rentalsCount : 0,
-    preferredRegion: extras.preferredRegion,
-  };
-  await saveSessionUser(user);
-  return user;
+export async function adminDeleteProperty(token: string, id: string): Promise<void> {
+  await rpc<void>('admin_delete_property', { p_token: token, p_id: id });
 }
 
-export async function supabaseRegister(
-  name: string,
-  email: string,
+// ---------------------------------------------------------------------------
+// Administradores
+// ---------------------------------------------------------------------------
+
+export async function adminLogin(username: string, password: string): Promise<AdminSession> {
+  const result = await rpc<{ error?: string; token?: string; admin?: AdminUser }>(
+    'admin_login',
+    { p_username: username, p_password: password }
+  );
+  if (!result || result.error || !result.token || !result.admin) {
+    throw new Error(result?.error || 'Erro ao entrar.');
+  }
+  return { token: result.token, admin: { id: String(result.admin.id), username: result.admin.username } };
+}
+
+export async function adminLogout(token: string): Promise<void> {
+  await rpc<void>('admin_logout', { p_token: token });
+}
+
+export async function adminMe(token: string): Promise<AdminUser> {
+  const admin = await rpc<AdminUser>('admin_me', { p_token: token });
+  return { id: String(admin.id), username: admin.username };
+}
+
+export async function listAdmins(token: string): Promise<AdminUser[]> {
+  const rows = await rpc<AdminUser[]>('admin_list', { p_token: token });
+  return (rows || []).map((a) => ({ id: String(a.id), username: a.username }));
+}
+
+export async function createAdmin(
+  token: string,
+  username: string,
   password: string
-): Promise<User> {
-  const url = `${SUPABASE_URL}/rest/v1/app_users`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: getSupabaseHeaders({ Prefer: 'return=representation' }),
-    body: JSON.stringify({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      password: password.trim(),
-      role: 'client',
-    }),
+): Promise<AdminUser> {
+  const admin = await rpc<AdminUser>('admin_create', {
+    p_token: token,
+    p_username: username,
+    p_password: password,
   });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    if (errText.includes('duplicate') || res.status === 409) {
-      throw new Error('Este e-mail já está cadastrado.');
-    }
-    throw new Error('Não foi possível criar a conta.');
-  }
-
-  const rows = await res.json();
-  const u = Array.isArray(rows) ? rows[0] : rows;
-  const extras = await loadProfileExtrasAsync(u.email);
-  const user: User = {
-    id: String(u.id),
-    name: u.name,
-    email: u.email,
-    role: 'client',
-    avatarUrl: extras.avatarUrl,
-    city: extras.city,
-    phone: extras.phone,
-    rentalsCount: typeof extras.rentalsCount === 'number' ? extras.rentalsCount : 0,
-    preferredRegion: extras.preferredRegion,
-  };
-  await saveSessionUser(user);
-  return user;
+  return { id: String(admin.id), username: admin.username };
 }
 
-export async function supabaseUpdateUserProfile(user: User): Promise<User> {
-  await saveProfileExtrasAsync(user.email, {
-    avatarUrl: user.avatarUrl,
-    city: user.city,
-    phone: user.phone,
-    rentalsCount: user.rentalsCount,
-    preferredRegion: user.preferredRegion,
-  });
-
-  const url = `${SUPABASE_URL}/rest/v1/app_users?id=eq.${encodeURIComponent(user.id)}`;
-  await fetch(url, {
-    method: 'PATCH',
-    headers: getSupabaseHeaders(),
-    body: JSON.stringify({
-      name: user.name.trim(),
-    }),
-  });
-
-  await saveSessionUser(user);
-  return user;
+export async function deleteAdmin(token: string, id: string): Promise<void> {
+  await rpc<void>('admin_delete', { p_token: token, p_id: id });
 }
 
-export function startSupabaseOAuth(provider: 'google' | 'facebook' | 'apple'): void {
-  const redirectUri =
-    Platform.OS === 'web' && typeof window !== 'undefined'
-      ? window.location.origin
-      : 'http://localhost:8081';
-
-  const authUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(
-    redirectUri
-  )}`;
-
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    window.location.href = authUrl;
-  } else {
-    Linking.openURL(authUrl);
-  }
-}
-
-export async function resolveSupabaseOAuthCallback(): Promise<User | null> {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
-
-  const hash = window.location.hash;
-  if (!hash || !hash.includes('access_token=')) return null;
-
-  const params = new URLSearchParams(hash.replace(/^#/, ''));
-  const accessToken = params.get('access_token');
-  if (!accessToken) return null;
-
-  window.history.replaceState(null, '', window.location.pathname);
-
-  const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${accessToken}`,
-    },
+/** Altera o próprio usuário/senha. O banco confere a senha atual. */
+export async function updateOwnAccount(
+  token: string,
+  currentPassword: string,
+  username: string,
+  newPassword?: string
+): Promise<AdminUser> {
+  const admin = await rpc<AdminUser>('admin_update_self', {
+    p_token: token,
+    p_current_password: currentPassword,
+    p_username: username,
+    p_new_password: newPassword || null,
   });
-
-  if (!userRes.ok) return null;
-  const authUser = await userRes.json();
-  const email = String(authUser.email || '').trim().toLowerCase();
-  if (!email) return null;
-
-  const checkUrl = `${SUPABASE_URL}/rest/v1/app_users?email=eq.${encodeURIComponent(
-    email
-  )}&select=id,name,email,role`;
-
-  const checkRes = await fetch(checkUrl, { headers: getSupabaseHeaders() });
-  if (checkRes.ok) {
-    const existing = await checkRes.json();
-    if (Array.isArray(existing) && existing.length > 0) {
-      const u = existing[0];
-      const extras = await loadProfileExtrasAsync(u.email);
-      const user: User = {
-        id: String(u.id),
-        name: u.name,
-        email: u.email,
-        role: u.role === 'admin' ? 'admin' : 'client',
-        avatarUrl: extras.avatarUrl,
-        city: extras.city,
-        phone: extras.phone,
-        rentalsCount: typeof extras.rentalsCount === 'number' ? extras.rentalsCount : 0,
-        preferredRegion: extras.preferredRegion,
-      };
-      await saveSessionUser(user);
-      return user;
-    }
-  }
-
-  const displayName =
-    authUser.user_metadata?.full_name ||
-    authUser.user_metadata?.name ||
-    email.split('@')[0];
-
-  return supabaseRegister(displayName, email, `oauth-${authUser.id}`);
-}
-
-export async function supabaseFetchProperties(role: UserRole): Promise<Property[]> {
-  const selectCols =
-    role === 'admin'
-      ? '*'
-      : 'id,code,name,type,location,agency_address,beach_distance,area,price,condominium,iptu,bedrooms,bathrooms,parking_spaces,is_favorite,status,image_url,original_image_url,ai_enhanced_mode,ai_enhanced_label';
-
-  const url = `${SUPABASE_URL}/rest/v1/properties?select=${selectCols}&order=created_at.desc`;
-  const res = await fetch(url, { headers: getSupabaseHeaders() });
-  if (!res.ok) {
-    throw new Error('Erro ao buscar imóveis.');
-  }
-  const rows: SupabasePropertyRow[] = await res.json();
-  return rows.map((r) => mapRowToProperty(r, role));
-}
-
-export async function supabaseUpsertProperty(property: Property): Promise<void> {
-  const url = `${SUPABASE_URL}/rest/v1/properties`;
-  await fetch(url, {
-    method: 'POST',
-    headers: getSupabaseHeaders({ Prefer: 'resolution=merge-duplicates' }),
-    body: JSON.stringify(mapPropertyToRow(property)),
-  });
-}
-
-export async function supabaseDeleteProperty(id: string): Promise<void> {
-  const url = `${SUPABASE_URL}/rest/v1/properties?id=eq.${encodeURIComponent(id)}`;
-  await fetch(url, {
-    method: 'DELETE',
-    headers: getSupabaseHeaders(),
-  });
-}
-
-export async function supabaseUpdateFavorite(id: string, isFavorite: boolean): Promise<void> {
-  const url = `${SUPABASE_URL}/rest/v1/properties?id=eq.${encodeURIComponent(id)}`;
-  await fetch(url, {
-    method: 'PATCH',
-    headers: getSupabaseHeaders(),
-    body: JSON.stringify({ is_favorite: isFavorite }),
-  });
+  return { id: String(admin.id), username: admin.username };
 }

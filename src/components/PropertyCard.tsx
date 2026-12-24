@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Property } from '../types/property';
 import { theme } from '../constants/theme';
@@ -27,8 +27,9 @@ export const formatBeachDistance = (meters?: number): string => {
 };
 
 export const buildWhatsAppMessage = (property: Property): string => {
-  const codePart = property.code ? `[${property.code}] ` : '';
-  return `Olá! Vi no app ${AGENCY_CONFIG.name} o imóvel ${codePart}${property.name} (${property.type} • ${formatCurrency(property.price)} • ${formatBeachDistance(property.beachDistance)} • Região: ${property.location}) e gostaria de mais informações!`;
+  const codePart = property.code ? ` [${property.code}]` : '';
+  const bairro = property.location.replace(/\s*\(Bairro\)\s*$/i, '').trim();
+  return `Oi! Tenho interesse em ${property.name}${codePart} que fica em ${bairro} e está a ${formatCurrency(property.price)}.`;
 };
 
 export const openExternalWhatsApp = (property: Property) => {
@@ -79,12 +80,6 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
         >
           <Text style={styles.statusText}>Imóvel {property.status}</Text>
         </View>
-        {property.aiEnhancedLabel && (
-          <View style={styles.aiBadge}>
-            <Ionicons name="sparkles" size={10} color="#FFFFFF" />
-            <Text style={styles.aiBadgeText}>Foto IA</Text>
-          </View>
-        )}
       </View>
 
       <View style={styles.infoContainer}>
@@ -192,23 +187,6 @@ const styles = StyleSheet.create({
   statusText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
-  },
-  aiBadge: {
-    position: 'absolute',
-    bottom: 10,
-    right: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(124, 58, 237, 0.9)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  aiBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
     fontWeight: '700',
   },
   infoContainer: {
